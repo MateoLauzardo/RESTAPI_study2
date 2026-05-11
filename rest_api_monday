@@ -1,0 +1,124 @@
+from flask import Flask, request, jsonify
+from flask_sqlalchemy import SQLAlchemy 
+
+
+app = Flask(__name__)
+
+
+# data base 4 book
+app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///book.db'
+db = SQLAlchemy(app)
+
+
+class Library(db.Model):
+    book_name = db.Column(db.String(100), nullable=False)
+    book_id = db.Column(db.Integer, primary_key=True)
+    book_price = db.Column(db.Float, nullable=False)    
+    
+    #jsonify
+    def to_json(self):
+        return {
+            "book_name": self.book_name,
+            "book_id": self.book_id,
+            "book_price": self.book_price
+        }
+        
+    
+    
+    
+# --------------------------------------- routes ---------------------------------------
+
+
+# list ALL books 
+@app.route('/books', methods=['GET'])
+def get_all_books():
+    books = Library.query.all()
+    return jsonify([book.to_json() for book in books]), 200
+
+
+
+
+
+# get ONE book (by id)
+@app.route('/books/<int:book_id>', methods=['GET'])
+def get_book(book_id):
+    book = Library.query.get(book_id)
+    if book:
+        return jsonify(book.to_json()), 200
+    else:
+        return jsonify({"error": "Book not found"}), 404
+
+
+
+
+
+# ADD book
+@app.route('/books', methods=['POST'])
+def add_book():
+    data = request.get_json()
+    
+    # (BUG1: FORGOT TO DO THIS) -> if json wasnt sent or no book name = OR book price 
+    if not data or "book_name" not in data or "book_price" not in data:
+        return jsonify({"error": "Missing fields"}), 400
+    
+    new_book = Library(
+        book_name= data['book_name'],
+        book_price= data['book_price']
+    )
+    
+
+
+
+    # add the new book to the database and commit the changes
+    db.session.add(new_book)
+    db.session.commit()
+    return jsonify(new_book.to_json()), 201
+
+
+
+
+# UPDATE book
+@app.route('/books/<int:book_id>', methods=['PUT'])
+def update_book(book_id):
+    
+    data = request.get_json()
+    if not data:
+        return jsonify({"error": "No data provided"}), 400
+
+    
+    book = Library.query.get(book_id)
+    if not book:
+        return jsonify({"error": "Book not found"}), 404
+
+
+    # (BUG2: FORGOT TO DO THIS) - > give me book_name from the request, but if it doesn't exist, give me the current value instead
+    book.book_name = data.get("book_name", book.book_name)
+    book.book_price = data.get("book_price", book.book_price)
+    db.session.commit()
+    return jsonify(book.to_json()), 200
+
+
+
+
+
+# DELETE book
+@app.route('/books/<int:book_id>', methods=['DELETE'])
+def delete_book(book_id):
+    
+    book = Library.query.get(book_id)
+    
+    if not book:
+        return jsonify({"error": "Book not found"}), 404
+
+    db.session.delete(book)
+    db.session.commit()
+    return jsonify({"message": "Book deleted successfully"}), 200
+
+
+
+
+
+if __name__ == '__main__':
+    with app.app_context():
+        db.create_all()
+    app.run(debug=True)
